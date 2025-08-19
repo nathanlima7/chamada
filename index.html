@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Chamada</title>
+  <meta name="description" content="Registro de presença offline, com geração de relatório PDF.">
+  <style>
+    
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial}
+    :root{--bg:#0f1724;--card:#111827;--accent:#7c3aed;--muted:#9ca3af;--glass:rgba(255,255,255,0.03)}
+    body{background:linear-gradient(180deg,#071024 0%,var(--bg) 100%);color:#e6eef8;padding:16px;display:flex;flex-direction:column;gap:12px}
+
+    header{display:flex;gap:12px;align-items:center}
+    h1{font-size:1.2rem;margin:0}
+    p.lead{margin:0;color:var(--muted);font-size:0.9rem}
+
+    .card{background:var(--card);border-radius:12px;padding:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    button{background:var(--accent);border:none;padding:10px 12px;border-radius:10px;color:white;font-weight:600}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+    button.warn{background:#ef4444}
+
+    .list{display:grid;gap:8px;margin-top:8px}
+    .student{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:10px;background:linear-gradient(180deg,transparent,rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.02)}
+    .student .left{display:flex;gap:10px;align-items:center}
+    .avatar{width:42px;height:42px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:700}
+    .name{font-weight:600}
+    .sub{font-size:0.8rem;color:var(--muted)}
+
+    .present{background:#052e0b;color:#bbf7d0}
+    .absent{background:transparent;color:var(--muted)}
+
+    footer{display:flex;justify-content:center}
+
+    /* Mobile friendly spacing */
+    @media (min-width:560px){body{padding:24px;max-width:560px;margin:0 auto}}  
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Chamada</h1>
+      <p class="lead">Registro de presença dos alunos.</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="controls">
+      <button id="markAll">Marcar todos</button>
+      <button id="clearAll" class="ghost">Limpar todos</button>
+      <button id="generatePdf">Gerar PDF (relatório)</button>
+      <button id="exportCsv" class="ghost">Exportar CSV</button> 
+    </div>
+
+    <div id="list" class="list" style="margin-top:12px"></div>
+  </section>
+
+  <footer>
+    <small class="sub">NathanLima soluções em tecnologia.</small>
+  </footer>
+
+  <script>
+    // Lista de alunos fornecida
+    const students = [
+      'Ana Isabelly',
+      'Ana Karine',
+      'Cauã Henrique',
+      'Deborah Tavares',
+      'Francisco Danilo',
+      'Luis Gustavo',
+      'Victor Emanuel',
+      'Myrela Soares',
+      'Paulo Henrique',
+      'Rdrigo Alexandre'
+    ];
+
+    const STORAGE_KEY = 'registro_presenca_v1';
+
+    // Estado em memória
+    let state = loadState();
+
+    const listEl = document.getElementById('list');
+
+    function loadState(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(raw) return JSON.parse(raw);
+      }catch(e){}
+      // criar estado inicial
+      const s = {};
+      students.forEach(name => s[name] = {present:false, lastChanged:null});
+      return s;
+    }
+
+    function saveState(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function render(){
+      listEl.innerHTML = '';
+      students.forEach(name => {
+        const item = document.createElement('div');
+        item.className = 'student card-row';
+
+        const left = document.createElement('div'); left.className='left';
+        const av = document.createElement('div'); av.className='avatar'; av.textContent = initials(name);
+        const info = document.createElement('div');
+        const nm = document.createElement('div'); nm.className='name'; nm.textContent = name;
+        const sub = document.createElement('div'); sub.className='sub';
+        const infoState = state[name];
+        sub.textContent = infoState.lastChanged ? (infoState.present ? 'Presente desde ' : 'Última alteração: ') + new Date(infoState.lastChanged).toLocaleString() : 'Ainda sem marcação';
+        info.appendChild(nm); info.appendChild(sub);
+
+        left.appendChild(av); left.appendChild(info);
+
+        const btn = document.createElement('button');
+        btn.className = infoState.present ? 'present' : 'absent ghost';
+        btn.textContent = infoState.present ? 'Presente' : 'Ausente';
+        btn.addEventListener('click', ()=>{
+          state[name].present = !state[name].present;
+          state[name].lastChanged = new Date().toISOString();
+          saveState(); render();
+        });
+
+        item.appendChild(left);
+        item.appendChild(btn);
+        listEl.appendChild(item);
+      });
+    }
+
+    function initials(name){
+      return name.split(' ').map(p=>p[0]||'').slice(0,2).join('').toUpperCase();
+    }
+
+    // Buttons
+    document.getElementById('markAll').addEventListener('click', ()=>{
+      const now = new Date().toISOString();
+      students.forEach(n => {state[n].present = true; state[n].lastChanged = now}); saveState(); render();
+    });
+    document.getElementById('clearAll').addEventListener('click', ()=>{
+      const now = new Date().toISOString();
+      students.forEach(n => {state[n].present = false; state[n].lastChanged = now}); saveState(); render();
+    });
+
+    // Export CSV
+    document.getElementById('exportCsv').addEventListener('click', ()=>{
+      const rows = [['Nome','Presente','Última alteração']];
+      students.forEach(n=> rows.push([n, state[n].present ? 'Sim' : 'Não', state[n].lastChanged || '']));
+      const csv = rows.map(r => r.map(cell=> '"'+String(cell).replace(/"/g,'""')+'"').join(',')).join('\n');
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+      const filename = makeFilename('relatorio','csv');
+      downloadBlob(blob, filename);
+    });
+
+    // Generate PDF using jsPDF (via UMD). We load library dynamically (CDN) if needed.
+    async function ensureJsPdf(){
+      if(window.jspdf) return window.jspdf;
+      // try to load from CDN
+      try{
+        await loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+        return window.jspdf;
+      }catch(e){
+        alert('Não foi possível carregar a biblioteca de criação de PDF. Conecte-se à internet ou exporte CSV.');
+        throw e;
+      }
+    }
+
+    document.getElementById('generatePdf').addEventListener('click', async ()=>{
+      try{
+        const {jsPDF} = await ensureJsPdf();
+        const doc = new jsPDF({orientation:'portrait'});
+        const title = 'Relatório de Presença';
+        doc.setFontSize(16); doc.text(title, 14, 18);
+
+        const dateStr = new Date().toLocaleString();
+        doc.setFontSize(10); doc.text('Gerado em: ' + dateStr, 14, 26);
+
+        // Table
+        const startY = 36; let y = startY;
+        doc.setFontSize(12);
+        students.forEach((n, idx)=>{
+          const present = state[n].present ? 'Presente' : 'Ausente';
+          const changed = state[n].lastChanged ? new Date(state[n].lastChanged).toLocaleString() : '';
+          doc.text(`${idx+1}. ${n}`, 14, y);
+          doc.text(`${present}`, 140, y);
+          y += 8;
+          if(y > 280){ doc.addPage(); y = 20; }
+        });
+
+        const filename = makeFilename('relatorio', 'pdf');
+        doc.save(filename);
+      }catch(e){console.error(e)}
+    });
+
+    function makeFilename(base, ext){
+      const d = new Date();
+      const fmt = d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + '-' + pad(d.getMinutes()) + '-' + pad(d.getSeconds());
+      return `${base}_${fmt}.${ext}`;
+    }
+    function pad(n){return String(n).padStart(2,'0')}
+
+    function downloadBlob(blob, filename){
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    }
+
+    function loadScript(src){
+      return new Promise((res, rej)=>{
+        const s = document.createElement('script'); s.src = src; s.onload = ()=>res(); s.onerror = rej; document.head.appendChild(s);
+      })
+    }
+
+    // triple tap header to reset
+    let taps = 0; let tapTimer = null;
+    document.querySelector('header').addEventListener('click', ()=>{
+      taps++; if(tapTimer) clearTimeout(tapTimer);
+      tapTimer = setTimeout(()=>{ taps = 0; }, 600);
+      if(taps >= 3){ if(confirm('Zerar todas as marcações?')){ localStorage.removeItem(STORAGE_KEY); state = loadState(); render(); } taps = 0; }
+    });
+
+    render();
+
+    // --- PWA support: create manifest and service-worker as blobs so app can be single-file ---
+    // Create a manifest blob and append link
+    (function createManifest(){
+      const manifest = {
+        name: 'Chamada',
+        short_name: 'Chamada',
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#071024',
+        theme_color: '#0f1724',
+        icons: [{src: 'icon.png', sizes:'192x192', type:'image'}]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('link'); link.rel='manifest'; link.href = url; document.head.appendChild(link);
+    })();
+
+    // Service worker as blob to allow offline behavior and cache assets (including jsPDF CDN when online)
+    (function registerSwBlob(){
+      if(!('serviceWorker' in navigator)) return;
+      const swCode = `self.addEventListener('install', e=>{self.skipWaiting(); e.waitUntil(caches.open('app-v1').then(c=>c.addAll(['.'])))});
+      self.addEventListener('activate', e=>{e.waitUntil(self.clients.claim())});
+      self.addEventListener('fetch', event=>{
+        const url = new URL(event.request.url);
+        // try cache first
+        event.respondWith(caches.match(event.request).then(cached=>cached || fetch(event.request).then(resp=>{ if(event.request.method==='GET' && resp && resp.type!=='opaque'){ caches.open('app-v1').then(c=>c.put(event.request, resp.clone())); } return resp;})).catch(()=>caches.match('.')));
+      });`;
+      const blob = new Blob([swCode], {type:'text/javascript'});
+      const swUrl = URL.createObjectURL(blob);
+      navigator.serviceWorker.register(swUrl).catch(err=>console.warn('SW registro falhou',err));
+    })();
+
+  </script>
+</body>
+</html>
